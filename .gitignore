@@ -1,0 +1,14 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# PostgreSQL backups
+*.dump
+*.backup
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
