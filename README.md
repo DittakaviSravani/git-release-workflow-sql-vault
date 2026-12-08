@@ -1,2 +1,3 @@
 # git-release-workflow-sql-vault
-Git release workflow and SQL schema versioning
+Develop branch: Updating database release process
+Feature branch: Adding customer database changes
