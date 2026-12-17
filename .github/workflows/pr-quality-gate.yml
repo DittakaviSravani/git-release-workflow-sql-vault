@@ -1,0 +1,88 @@
+name: PR Quality Gate
+
+on:
+  push:
+    branches:
+      - develop
+
+  pull_request:
+    branches:
+      - develop
+
+jobs:
+  quality-check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: release_vault
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d release_vault"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: release_vault
+      DB_USER: postgres
+      DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      PGPASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/requirements.txt
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Run SQL migrations
+        run: |
+          for migration in db/migrations/V*.sql; do
+            echo "Running migration: $migration"
+            psql -h "$DB_HOST" \
+                 -p "$DB_PORT" \
+                 -U "$DB_USER" \
+                 -d "$DB_NAME" \
+                 -v ON_ERROR_STOP=1 \
+                 -f "$migration"
+          done
+      - name: Validate database schema
+        run: |
+          psql -h "$DB_HOST" \
+               -p "$DB_PORT" \
+               -U "$DB_USER" \
+               -d "$DB_NAME" \
+               -c "\dt"
+
+          psql -h "$DB_HOST" \
+               -p "$DB_PORT" \
+               -U "$DB_USER" \
+               -d "$DB_NAME" \
+               -c "SELECT column_name
+                  FROM information_schema.columns
+                  WHERE table_name = 'users';"
+
+      - name: Run Ruff
+        run: python -m ruff check app tests
+
+      - name: Run API tests
+        run: python -m pytest -v
